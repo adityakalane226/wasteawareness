@@ -159,6 +159,16 @@ class DynamoDBReportRepository:
             ai_analysis=ai_analysis
         )
 
+    @staticmethod
+    def _with_fresh_image_url(report: WasteReportResponse) -> WasteReportResponse:
+        """Refreshes time-limited S3 pre-signed URLs when reading stored reports."""
+        if report.s3_key and report.s3_key.startswith("reports/"):
+            from src.services.s3_service import s3_service
+            fresh_url = s3_service.generate_presigned_url(report.s3_key)
+            if fresh_url:
+                return report.model_copy(update={"image_url": fresh_url})
+        return report
+
     def get_by_id(self, report_id: str) -> Optional[WasteReportResponse]:
         table = self.get_table()
         if table:
@@ -167,7 +177,7 @@ class DynamoDBReportRepository:
                 item = response.get("Item")
                 if item:
                     cleaned_item = _convert_decimals_to_floats(item)
-                    return WasteReportResponse(**cleaned_item)
+                    return self._with_fresh_image_url(WasteReportResponse(**cleaned_item))
             except Exception as exc:
                 logger.error(f"Failed to get item from DynamoDB: {str(exc)}. Falling back to local store.")
 
@@ -184,7 +194,10 @@ class DynamoDBReportRepository:
             try:
                 response = table.scan()
                 items = response.get("Items", [])
-                reports = [WasteReportResponse(**_convert_decimals_to_floats(i)) for i in items]
+                reports = [
+                    self._with_fresh_image_url(WasteReportResponse(**_convert_decimals_to_floats(i)))
+                    for i in items
+                ]
 
                 if status:
                     reports = [r for r in reports if r.status == status]
@@ -222,6 +235,7 @@ class DynamoDBReportRepository:
                 response = table.update_item(
                     Key={"report_id": report_id},
                     UpdateExpression=update_expr,
+                    ConditionExpression="attribute_exists(report_id)",
                     ExpressionAttributeNames=expr_names,
                     ExpressionAttributeValues=expr_values,
                     ReturnValues="ALL_NEW"
@@ -229,9 +243,13 @@ class DynamoDBReportRepository:
                 attributes = response.get("Attributes")
                 if attributes:
                     cleaned = _convert_decimals_to_floats(attributes)
-                    updated_report = WasteReportResponse(**cleaned)
+                    updated_report = self._with_fresh_image_url(WasteReportResponse(**cleaned))
                     self._local_fallback._reports[report_id] = updated_report
                     return updated_report
+            except ClientError as exc:
+                if exc.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+                    return None
+                logger.error(f"Failed to update item in DynamoDB: {str(exc)}. Falling back to local store.")
             except Exception as exc:
                 logger.error(f"Failed to update item in DynamoDB: {str(exc)}. Falling back to local store.")
 
