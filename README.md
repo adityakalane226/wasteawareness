@@ -193,3 +193,5 @@ Estimated total at hackathon/pilot scale: **~$0.00 to $4.15/month**.
 - In-memory rate limiting and notification idempotency cache reset across Lambda cold starts (production upgrade: store in DynamoDB TTL table or Amazon ElastiCache).
 - Add authentication (Amazon Cognito / JWT) for maintenance team status updates.
 - Add geospatial clustering map (Leaflet / Mapbox) for municipal route optimization.
+#   w a s t e a w a r e n e s s  
+ 
