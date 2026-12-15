@@ -33,8 +33,10 @@ $RECYCLE.BIN/
 uploads/
 scratch/
 
-# AWS SAM build artifacts
+# AWS SAM & Lambda build artifacts
 .aws-sam/
+.lambda_build/
+waste_lambda.zip
 
 # React Frontend
 frontend/node_modules/
